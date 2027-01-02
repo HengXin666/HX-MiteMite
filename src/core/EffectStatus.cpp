@@ -2,6 +2,7 @@
 
 #include "AudioEffect.h"
 #include "Interpolation.h"
+#include "SuperRes.h"
 
 #include <cmath>
 
@@ -40,6 +41,8 @@ Status enhance(const Wanted &w, const Readback &mpv)
         return off(e);
     if (!mpv.loaded)
         return blocked(e, QStringLiteral("等待视频"));
+    if (w.enhanceVsr)
+        return mpv.vf.contains(vsr::kLabel) ? on(e, w.enhanceInfo) : blocked(e, QStringLiteral("RTX VSR 滤镜未加载"));
     if (w.shaderDir.isEmpty() || !mpv.glslShaders.contains(w.shaderDir.toUtf8()))
         return blocked(e, w.enhanceInfo.isEmpty() ? QStringLiteral("着色器未加载") : w.enhanceInfo);
     return on(e, w.enhanceInfo);

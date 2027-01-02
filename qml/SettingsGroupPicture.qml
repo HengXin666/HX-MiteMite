@@ -79,6 +79,11 @@ SettingsSection {
     SettingsGroup {
         title: "所有视频"
         SettingRow {
+            title: "真人放大用 NVIDIA RTX VSR"
+            text: "默认开. RTX 显卡的 AI 超分, 代替真人预设的 GLSL 链. 首次打开下载 NVIDIA 运行库 (约 440 MB, 校验后存到缓存目录); 显卡或驱动不支持, 下载或运行出错时自动回到 GLSL. 当前: " + App.rtxVsrStatus
+            ToggleSwitch { checked: App.rtxVsr; onToggled: App.rtxVsr = checked }
+        }
+        SettingRow {
             title: "硬件解码"
             text: "自动: 能硬解就硬解; 兼容: 解码后拷回内存, 驱动出问题时用; 软解: 全用 CPU"
             SegmentedControl {

@@ -101,9 +101,17 @@ jobs:
           MITEMITE_DEPS_SRC: ${{ runner.temp }}/mitemite-deps-src
         run: packaging/build-deps.sh
 
+      # a minute, so not cached: libnvvsr, its VapourSynth plugin and its check (NVIDIA's runtime is not bundled)
+      - name: Build RTX VSR (libnvvsr, VapourSynth plugin) from a pinned commit
+        env:
+          MITEMITE_DEPS_PREFIX: ${{ runner.temp }}/mitemite-deps
+          MITEMITE_NVVSR_DIR: ${{ runner.temp }}/nvvsr
+        run: packaging/build-nvvsr.sh
+
       - name: Build AppImage
         env:
           MITEMITE_DEPS_PREFIX: ${{ runner.temp }}/mitemite-deps
+          MITEMITE_NVVSR_DIR: ${{ runner.temp }}/nvvsr
           MITEMITE_EXPECT_VERSION: ${{ env.VERSION }}
           MITEMITE_RELEASE: ${{ env.RELEASE }}
           MITEMITE_COMMIT: ${{ env.COMMIT }}
@@ -133,6 +141,10 @@ jobs:
           grep -q 'loaders: .*heifload' self-test.log || { echo "::error::the bundled vips-heif module did not load"; exit 1; }
           grep -q '^\[self-test\] ok   interpolation episode.mkv: .* fps out' self-test.log \
             || { echo "::error::补帧 did not run at 2x through the bundled VapourSynth and RIFE"; exit 1; }
+          # RTX VSR on a runner without an NVIDIA GPU: its check says no and exits 1, no crash
+          d="$(mktemp -d)"; (cd "${d}" && "${GITHUB_WORKSPACE}/${app}" --appimage-extract >/dev/null)
+          set +e; "${d}/squashfs-root/usr/libexec/hx-mitemite/nvvsr_bench" 64x64 128x128 -n 1; rc=$?; set -e
+          [ "${rc}" = 1 ] || { echo "::error::nvvsr_bench exited ${rc} without a GPU (want 1)"; exit 1; }
 
       # the owner's path: install-appimage.sh (update.sh, the shared installer and its self test) from a release
       # directory (dist/), then the installed build started normally confirms the swap once its window is up

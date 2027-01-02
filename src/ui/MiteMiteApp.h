@@ -48,6 +48,9 @@ class MiteMiteApp : public QObject
     Q_PROPERTY(bool recordHistory READ recordHistory WRITE setRecordHistory NOTIFY settingsChanged)
     // 对比 (original vs enhanced at a draggable line) is on when the player opens
     Q_PROPERTY(bool compareDefault READ compareDefault WRITE setCompareDefault NOTIFY settingsChanged)
+    // 真人预设放大用 NVIDIA RTX VSR (on by default; needs an NVIDIA GPU); rtxVsrStatus: downloading, checking, ready or why not
+    Q_PROPERTY(bool rtxVsr READ rtxVsr WRITE setRtxVsr NOTIFY settingsChanged)
+    Q_PROPERTY(QString rtxVsrStatus READ rtxVsrStatus NOTIFY rtxVsrStatusChanged)
     // 长按倍速: the speed a held → or long press starts at, one of SpeedHold::gears()
     Q_PROPERTY(double holdSpeed READ holdSpeed WRITE setHoldSpeed NOTIFY settingsChanged)
     // 倍速沿用到下一个文件: off (default) starts every file at 1x
@@ -117,6 +120,9 @@ public:
     void setQualityBanner(bool on);
     bool compareDefault() const;
     void setCompareDefault(bool on);
+    bool rtxVsr() const;
+    void setRtxVsr(bool on);
+    QString rtxVsrStatus() const;
     double holdSpeed() const;
     void setHoldSpeed(double speed);
     bool keepSpeed() const;
@@ -177,6 +183,7 @@ public:
 
 signals:
     void settingsChanged();
+    void rtxVsrStatusChanged();
     void effectChanged(const QString &kind, const QString &setting);
     // path: what to open, empty to only raise the window
     void openRequested(const QString &path);

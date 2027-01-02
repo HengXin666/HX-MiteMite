@@ -1,0 +1,29 @@
+diff --git a/core/src/nvvsr.cpp b/core/src/nvvsr.cpp
+index 303c298..10b2e7c 100644
+--- a/core/src/nvvsr.cpp
++++ b/core/src/nvvsr.cpp
+@@ -70,7 +70,7 @@ double ms_between(Clock::time_point a, Clock::time_point b) {
+   return std::chrono::duration<double, std::milli>(b - a).count();
+ }
+ 
+-bool valid_quality(int q) { return q == 0 || q == 1 || q == 2 || q == 3 || q == 4 || q == 21 || q == 23; }
++bool valid_quality(int q) { return (q >= 0 && q <= 4) || (q >= 8 && q <= 19) || q == 21 || q == 23; }
+ 
+ int resolve_matrix(const nvvsr_config &c) {
+   if (c.matrix == NVVSR_MATRIX_BT601 || c.matrix == NVVSR_MATRIX_BT709) return c.matrix;
+diff --git a/vapoursynth/src/nvvsr_vs.cpp b/vapoursynth/src/nvvsr_vs.cpp
+index baf4c06..b2f2339 100644
+--- a/vapoursynth/src/nvvsr_vs.cpp
++++ b/vapoursynth/src/nvvsr_vs.cpp
+@@ -327,6 +327,11 @@ bool parse_quality(const std::string &s, int *q) {
+       *q = t.q;
+       return true;
+     }
++  // the SDK's QualityLevel number: 8..11 denoise, 12..15 deblur, 16..19 high bitrate (1x only)
++  if (!s.empty() && s.size() <= 2 && std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; })) {
++    *q = std::atoi(s.c_str());
++    return true;
++  }
+   return false;
+ }
+ 

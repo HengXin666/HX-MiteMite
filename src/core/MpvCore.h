@@ -9,6 +9,7 @@
 #include "MpvConfig.h"
 #include "PlaybackBadges.h"
 #include "PlaybackError.h"
+#include "SuperRes.h"
 #include "VideoEnhance.h"
 #include "VisibleCrop.h"
 
@@ -133,6 +134,11 @@ public:
     // The decoded frame's rectangle the shaders get now, empty for the whole frame
     QRect enhanceCrop() const { return m_crop; }
 
+    // RTX VSR: with the live preset, when the runtime is ready and the picture is scaled up, NVIDIA's VSR runs as a
+    // vapoursynth filter instead of the GLSL chain; if mpv disables that filter the GLSL chain takes over for this player
+    bool superRes() const { return m_superRes; }
+    void setSuperRes(bool on);
+
     // Audio preset (音效): an `af` chain after the user's own, applied live
     audiofx::Preset audioFx() const { return m_audioFx; }
     void setAudioFx(audiofx::Preset preset);
@@ -206,6 +212,7 @@ private:
     void sampleInterpolation();
     void finishInterpolationSample();
     void stepDownInterpolation(const QString &reason);
+    std::optional<QSize> superResOutput() const; // the size VSR outputs now, none when the GLSL chain runs instead
     void updateEffects();
     void updateBanner();
     void writeSubtitlePos();
@@ -262,6 +269,10 @@ private:
     QString m_interpModel; // label of the model the running rung uses
     livesr::Tier m_liveSr; // 真人 + 高: SPAN on TensorRT
     bool m_spanOn = false;  // its entry is in the vf set last
+    bool m_superRes = false;
+    bool m_vsrFailed = false; // mpv disabled the VSR filter: the GLSL chain from now on
+    std::optional<vsr::Bundle> m_vsrBundle = vsr::bundled();
+    QString m_vsrInfo; // what VSR does now, empty when it does not run
     effects::Readback m_readback;
     QList<effects::Status> m_effects;
     bool m_headless = false;

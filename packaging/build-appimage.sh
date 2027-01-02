@@ -19,6 +19,7 @@
 #   MITEMITE_APPDIR_ONLY=1   stop after the AppDir is deployed and checked (no appimagetool)
 #   MITEMITE_DEPS_PREFIX     prefix from packaging/build-deps.sh: libmpv with VapourSynth, VapourSynth, RIFE (CI sets it;
 #                        without it the AppImage has the system libmpv and no 补帧)
+#   MITEMITE_NVVSR_DIR       output of packaging/build-nvvsr.sh (NVIDIA RTX VSR plugin and its check; needs the deps)
 #   HXUI_GIT             HX-UI-Qt git URL (default: derived from origin by CMake)
 #   FETCHCONTENT_SOURCE_DIR_HXUIQT  build against a local HX-UI-Qt checkout
 # shellcheck disable=SC2034,SC2016  # pins are read through pick(); '$ORIGIN' is for patchelf, not the shell
@@ -136,6 +137,18 @@ stage_interpolation() {
     cp "${deps}/share/mitemite-deps.txt" "${APPDIR}/usr/share/hx-mitemite/"
 }
 
+# RTX VSR: the plugin beside RIFE, libnvvsr in usr/lib (the plugin's rpath becomes $ORIGIN/..), and nvvsr_bench, which
+# the player runs once as its check. NVIDIA's runtime is downloaded by the player, never bundled
+stage_superres() {
+    local dir="$1"
+    cp -L "${dir}/libvsnvvsr.so" "${APPDIR}/usr/lib/vapoursynth/"
+    cp -L "${dir}/libnvvsr.so.0" "${APPDIR}/usr/lib/"
+    install -D -m 0755 "${dir}/nvvsr_bench" "${APPDIR}/usr/libexec/hx-mitemite/nvvsr_bench"
+    patchelf --set-rpath '$ORIGIN/../../lib' "${APPDIR}/usr/libexec/hx-mitemite/nvvsr_bench"
+    mkdir -p "${APPDIR}/usr/share/hx-mitemite/licenses/nvvsr"
+    cp -r "${dir}/licenses/." "${APPDIR}/usr/share/hx-mitemite/licenses/nvvsr/"
+}
+
 # Wayland needs xdg-shell and the EGL client integration (mpv renders through OpenGL), which linuxdeploy-plugin-qt
 # does not deploy (as in HX-Hako and HX-Island)
 deploy_wayland_integrations() {
@@ -176,6 +189,15 @@ verify_appdir() {
             usr/share/hx-mitemite/vs/models/rife-v4.25-lite_ensembleFalse/flownet.bin usr/share/hx-mitemite/licenses/mpv; do
             if [[ ! -e "${APPDIR}/${f}" ]]; then echo "missing: ${f}" >&2; missing=1; fi
         done
+        if [[ -n "${MITEMITE_NVVSR_DIR:-}" ]]; then
+            for f in usr/lib/vapoursynth/libvsnvvsr.so usr/lib/libnvvsr.so.0 usr/libexec/hx-mitemite/nvvsr_bench \
+                usr/share/hx-mitemite/vs/superres.vpy; do
+                if [[ ! -e "${APPDIR}/${f}" ]]; then echo "missing: ${f}" >&2; missing=1; fi
+            done
+            out="$(env -u LD_LIBRARY_PATH ldd "${APPDIR}/usr/lib/vapoursynth/libvsnvvsr.so" "${APPDIR}/usr/libexec/hx-mitemite/nvvsr_bench")"
+            grep -c "libnvvsr.so.0 => ${APPDIR}/" <<<"${out}" | grep -qx 2 \
+                || { echo "the VSR plugin or its check does not link the bundled libnvvsr:" >&2; echo "${out}" >&2; missing=1; }
+        fi
         compgen -G "${APPDIR}/usr/lib/libpython3*.so*" >/dev/null || { echo "missing: usr/lib/libpython3*.so" >&2; missing=1; }
         compgen -G "${APPDIR}/usr/lib/python3*/lib-dynload/vapoursynth*.so" >/dev/null \
             || { echo "missing: usr/lib/python3*/lib-dynload/vapoursynth*.so" >&2; missing=1; }
@@ -243,6 +265,7 @@ main() {
     DESTDIR="${APPDIR}" cmake --install "${BUILD_DIR}/qt"
     stage_loader_modules
     if [[ -n "${deps}" ]]; then stage_interpolation "${deps}"; fi
+    if [[ -n "${deps}" && -n "${MITEMITE_NVVSR_DIR:-}" ]]; then stage_superres "${MITEMITE_NVVSR_DIR}"; fi
 
     log "linuxdeploy (Qt plugins, QML from qml/ and HX-UI-Qt, mpv and vips dependencies)"
     local platforms="" hxui_qml args=() d lib

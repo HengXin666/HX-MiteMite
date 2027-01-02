@@ -325,6 +325,7 @@ FocusScope {
         anchors.fill: parent
         path: pane.path
         hwdec: App.hwdec
+        superRes: App.rtxVsr
         onFileLoaded: {
             const resume = library.resumePosition(pane.path);
             if (resume > 5 && Math.abs(position - resume) > 2)

@@ -7,8 +7,10 @@
 #include "MediaTypes.h"
 #include "MiteMiteApp.h"
 #include "MpvCore.h"
+#include "SuperRes.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QKeySequence>
@@ -379,6 +381,82 @@ Check checkLiveSr(const QString &path)
     return {name, true, QStringLiteral("%1x%2 to %3 wide through 2xLiveActionV1_SPAN").arg(source.width()).arg(source.height()).arg(outW)};
 }
 
+// RTX VSR end to end, when NVIDIA's runtime is in the cache (the player downloaded it): the video played untimed through
+// the bundled filter to twice its size (MITEMITE_VSR_SIZE=WxH, MITEMITE_VSR_QUALITY for others), reported as wall-clock ms per frame of the
+// whole chain (decode, the .vpy, VSR, back to mpv). Skipped where the runtime is not there, as on CI
+Check checkSuperRes(const QString &path)
+{
+    const QString name = QStringLiteral("superres ") + QFileInfo(path).fileName();
+    const auto bundle = vsr::bundled();
+    const QString dir = vsr::cacheDir();
+    if (!bundle)
+        return {name, true, QStringLiteral("skipped: RTX VSR is not bundled")};
+    if (!vsr::installed(dir))
+        return {name, true, QStringLiteral("skipped: NVIDIA's runtime is not in ") + dir};
+    if (!interp::prepareRuntime())
+        return {name, false, QStringLiteral("the bundled Python did not start")};
+    qputenv("NVVSR_LIBDIR", vsr::libDir(dir).toLocal8Bit());
+    MpvOptions options;
+    options.headless = true;
+    MpvCore core(options);
+    mpv_handle *h = core.handle().get();
+    mpv_set_property_string(h, "untimed", "yes");
+    mpv_set_property_string(h, "aid", "no");
+    QEventLoop loop;
+    QString failure;
+    QSize out;
+    QString quality;
+    QObject::connect(&core, &MpvCore::fileLoaded, &loop, [&] {
+        int64_t w = 0, hgt = 0;
+        mpv_get_property(h, "width", MPV_FORMAT_INT64, &w);
+        mpv_get_property(h, "height", MPV_FORMAT_INT64, &hgt);
+        const QStringList wanted = qEnvironmentVariable("MITEMITE_VSR_SIZE").split(u'x');
+        out = wanted.size() == 2 ? QSize(wanted[0].toInt(), wanted[1].toInt()) : QSize(int(w) * 2, int(hgt) * 2);
+        quality = qEnvironmentVariable("MITEMITE_VSR_QUALITY", vsr::quality(QSize(int(w), int(hgt)), out, 24));
+        const QByteArray vf = vsr::filter(*bundle, out, quality);
+        if (mpv_set_property_string(h, "vf", vf.constData()) < 0) {
+            failure = QStringLiteral("mpv rejected vf=") + QString::fromUtf8(vf);
+            loop.quit();
+        }
+    });
+    // frames and time from the tenth frame on, so the model load is not counted
+    QElapsedTimer clock;
+    qint64 first = -1, last = 0, firstMs = 0, lastMs = 0, outW = 0;
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+        int64_t n = 0;
+        if (mpv_get_property(h, "estimated-frame-number", MPV_FORMAT_INT64, &n) < 0 || n < 10)
+            return;
+        mpv_get_property(h, "video-out-params/w", MPV_FORMAT_INT64, &outW);
+        if (first < 0) {
+            first = n;
+            firstMs = clock.elapsed();
+        }
+        last = n;
+        lastMs = clock.elapsed();
+    });
+    QObject::connect(&core, &MpvCore::endFile, &loop, [&](const QString &) { loop.quit(); });
+    QTimer::singleShot(300000, &loop, [&] {
+        failure = QStringLiteral("not done after 300 s");
+        loop.quit();
+    });
+    clock.start();
+    poll.start(20);
+    core.load(path);
+    loop.exec();
+    if (!failure.isEmpty())
+        return {name, false, failure};
+    if (outW != out.width() || last - first < 10)
+        return {name, false, QStringLiteral("the VSR filter did not run (output width %1, want %2)").arg(outW).arg(out.width())};
+    return {name, true,
+            QStringLiteral("%1x%2 %3: %4 ms a frame over %5 frames, untimed")
+                .arg(out.width())
+                .arg(out.height())
+                .arg(quality)
+                .arg(double(lastMs - firstMs) / double(last - first), 0, 'f', 2)
+                .arg(last - first)};
+}
+
 } // namespace
 
 int runSelfTest(const QStringList &files)
@@ -395,6 +473,7 @@ int runSelfTest(const QStringList &files)
             checks.append(checkVideo(path));
             checks.append(checkInterpolation(path));
             checks.append(checkLiveSr(path));
+            checks.append(checkSuperRes(path));
             break;
         case MediaKind::Other:
             checks.append({QFileInfo(path).fileName(), false, QStringLiteral("neither image nor video")});

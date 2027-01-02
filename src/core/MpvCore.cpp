@@ -154,6 +154,10 @@ MpvCore::MpvCore(const MpvOptions &options, QObject *parent) : QObject(parent)
         if (applyEnhance())
             emit enhanceChanged();
     });
+    connect(&vsr::Runtime::instance(), &vsr::Runtime::changed, this, [this] {
+        if (m_superRes && applyEnhance())
+            emit enhanceChanged();
+    });
     for (auto signal : {&MpvCore::pathChanged, &MpvCore::videoSizeChanged, &MpvCore::tracksChanged,
                         &MpvCore::hwdecChanged, &MpvCore::hwdecCurrentChanged, &MpvCore::enhanceChanged,
                         &MpvCore::audioFxChanged})
@@ -332,15 +336,26 @@ void MpvCore::handleEvent(const mpv_event *ev)
         qWarning("mpv[%s] %s", m->prefix, QByteArray(m->text).trimmed().constData());
         if (m->log_level <= MPV_LOG_LEVEL_ERROR)
             m_lastErrorLog = QString::fromUtf8(QByteArray(m->text).trimmed());
+        const QByteArray text(m->text);
+        // RTX VSR failed (no memory, the runtime broke): mpv plays on without it, the GLSL chain takes over
+        if (text.contains("Disabling filter ") && text.contains(QByteArray(vsr::kLabel).mid(1)) && !m_vsrFailed) {
+            m_vsrFailed = true;
+            applyEnhance();
+            emit enhanceChanged();
+            break;
+        }
+        const bool vsrText = text.contains("nvvsr") || text.contains("superres.vpy");
         // a vapoursynth filter could not start: SPAN, the newer one, goes first and the standard chain takes over
-        if (m->log_level <= MPV_LOG_LEVEL_ERROR && qstrcmp(m->prefix, "vapoursynth") == 0 && m_spanOn) {
+        if (m->log_level <= MPV_LOG_LEVEL_ERROR && qstrcmp(m->prefix, "vapoursynth") == 0 && m_spanOn &&
+            !vsrText) {
             m_liveSr.failed(m_enhanceTarget.source);
             if (applyEnhance())
                 emit enhanceChanged();
             break;
         }
         // the filter could not start (no Vulkan device, the script failed): no point retrying lower rungs
-        if (m->log_level <= MPV_LOG_LEVEL_ERROR && qstrcmp(m->prefix, "vapoursynth") == 0 && interpolationMultiplier() > 0) {
+        if (m->log_level <= MPV_LOG_LEVEL_ERROR && qstrcmp(m->prefix, "vapoursynth") == 0 && !vsrText &&
+            interpolationMultiplier() > 0) {
             m_interpRung = int(m_interpLadder.size());
             m_interpNote = QStringLiteral("补帧启动失败");
             applyEnhance();

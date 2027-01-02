@@ -27,7 +27,11 @@ set(MITEMITE_TESTS
     tst_externaltracks
     tst_seriesmemory
     tst_offlinerefine
+<<<<<<< HEAD
     tst_livesr
+=======
+    tst_superres
+>>>>>>> 5232d68 (feat(enhance): 真人预设可用 NVIDIA RTX VSR 放大 (默认关), 不放大时走 1x 去模糊; 运行库 nvidia-vfx 0.2.1.0 首次使用下载并校验, 失败回 GLSL)
 )
 foreach(name IN LISTS MITEMITE_TESTS)
     add_executable(${name} ${name}.cpp testutil.h)

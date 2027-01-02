@@ -4,6 +4,7 @@
 #include "MediaTypes.h"
 #include "OpenTrace.h"
 #include "SpeedHold.h"
+#include "SuperRes.h"
 #include "VideoGeometry.h"
 #include "WatchHistory.h"
 
@@ -19,6 +20,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
@@ -80,6 +82,10 @@ MiteMiteApp::MiteMiteApp(const StartOptions &options, QObject *parent)
         m_settings.clear();
     if (!options.theme.isEmpty())
         m_settings.setValue(QStringLiteral("theme"), options.theme);
+    connect(&vsr::Runtime::instance(), &vsr::Runtime::changed, this, &MiteMiteApp::rtxVsrStatusChanged);
+    // the download or check starts after the first window is up
+    if (rtxVsr())
+        QTimer::singleShot(3000, this, [] { vsr::Runtime::instance().setWanted(true); });
 }
 
 void MiteMiteApp::setInstance(MiteMiteApp *app)
@@ -355,6 +361,25 @@ void MiteMiteApp::setCompareDefault(bool on)
 {
     m_settings.setValue(QStringLiteral("player/compareDefault"), on);
     emit settingsChanged();
+}
+
+bool MiteMiteApp::rtxVsr() const
+{
+    return m_settings.value(QStringLiteral("player/rtxVsr"), true).toBool();
+}
+
+void MiteMiteApp::setRtxVsr(bool on)
+{
+    if (on == rtxVsr())
+        return;
+    m_settings.setValue(QStringLiteral("player/rtxVsr"), on);
+    vsr::Runtime::instance().setWanted(on);
+    emit settingsChanged();
+}
+
+QString MiteMiteApp::rtxVsrStatus() const
+{
+    return vsr::Runtime::instance().status();
 }
 
 double MiteMiteApp::holdSpeed() const

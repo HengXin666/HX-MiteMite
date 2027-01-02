@@ -38,6 +38,8 @@ class MpvItem : public QQuickFramebufferObject
     Q_PROPERTY(QString audioFxInfo READ audioFxInfo NOTIFY audioFxChanged)
     // "standard" | "high" (Anime4K VL; only the anime preset has a second level)
     Q_PROPERTY(QString enhanceLevel READ enhanceLevel WRITE setEnhanceLevel NOTIFY enhanceChanged)
+    // the live preset upscales with NVIDIA RTX VSR when its runtime is ready (see MpvCore::setSuperRes)
+    Q_PROPERTY(bool superRes READ superRes WRITE setSuperRes NOTIFY enhanceChanged)
     // 补帧: "off" | "x2" | "display"; false in builds whose libmpv has no VapourSynth
     Q_PROPERTY(QString interpolation READ interpolation WRITE setInterpolation NOTIFY enhanceChanged)
     Q_PROPERTY(bool interpolationAvailable READ interpolationAvailable CONSTANT)
@@ -101,6 +103,8 @@ public:
     QString audioFxInfo() const { return m_core->audioFxInfo(); }
     QString enhanceLevel() const { return enhance::name(m_core->enhanceLevel()); }
     void setEnhanceLevel(const QString &level);
+    bool superRes() const { return m_core->superRes(); }
+    void setSuperRes(bool on) { m_core->setSuperRes(on); }
     QString interpolation() const { return interp::name(m_core->interpolation()); }
     void setInterpolation(const QString &mode);
     bool interpolationAvailable() const { return m_core->interpolationAvailable(); }

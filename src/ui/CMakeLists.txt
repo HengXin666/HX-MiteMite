@@ -43,7 +43,7 @@ install(TARGETS hx-mitemite RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(PROGRAMS ${HXUI_APPIMAGE_INSTALL_SCRIPT} DESTINATION ${CMAKE_INSTALL_DATADIR}/hx)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/shaders/ DESTINATION ${CMAKE_INSTALL_DATADIR}/hx-mitemite/shaders)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/third_party/sofa/ DESTINATION ${CMAKE_INSTALL_DATADIR}/hx-mitemite/sofa)
-install(FILES ${PROJECT_SOURCE_DIR}/vs/interpolate.vpy ${PROJECT_SOURCE_DIR}/vs/span.vpy DESTINATION ${CMAKE_INSTALL_DATADIR}/hx-mitemite/vs)
+install(FILES ${PROJECT_SOURCE_DIR}/vs/interpolate.vpy ${PROJECT_SOURCE_DIR}/vs/span.vpy ${PROJECT_SOURCE_DIR}/vs/superres.vpy DESTINATION ${CMAKE_INSTALL_DATADIR}/hx-mitemite/vs)
 install(FILES ${PROJECT_SOURCE_DIR}/packaging/hx-mitemite.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ${PROJECT_SOURCE_DIR}/packaging/hx-mitemite.svg
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

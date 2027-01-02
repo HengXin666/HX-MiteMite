@@ -30,6 +30,7 @@ struct Wanted
     QString interpolationModel;   // RIFE model label of the running rung
     bool enhance = false;         // a preset other than 原画
     QString enhanceInfo;          // VideoEnhance::describe for this source and screen
+    bool enhanceVsr = false;      // RTX VSR runs in `vf` instead of the shaders
     QString shaderDir;            // the bundled shaders: a glsl-shaders entry under it is ours
     QString hwdec;                // the hwdec option, "no" when off
     bool audioFx = false;         // a preset other than 原声

@@ -24,6 +24,32 @@ void MpvCore::setEnhance(enhance::Preset preset)
     emit enhanceChanged();
 }
 
+void MpvCore::setSuperRes(bool on)
+{
+    if (on == m_superRes)
+        return;
+    m_superRes = on;
+    m_vsrFailed = false; // turning it on again is how the user asks for another try
+    applyEnhance();
+    emit enhanceChanged();
+}
+
+std::optional<QSize> MpvCore::superResOutput() const
+{
+    const QSize source = m_enhanceTarget.source;
+    if (m_enhance != enhance::Preset::Live || !m_superRes || m_vsrFailed || !m_vsrBundle ||
+        !vsr::Runtime::instance().ready() || source.isEmpty())
+        return std::nullopt;
+    // NVIDIA's VSR is an SDR model, and HDR goes through it as 8 bits: HDR keeps the GLSL chain
+    if (m_signal.gamma == u"pq" || m_signal.gamma == u"hlg")
+        return std::nullopt;
+    const QSize out = vsr::outputSize(source, m_enhanceTarget.screen, m_enhanceTarget.quarterTurn);
+    const bool restore = out == source && source.height() >= vsr::kRestoreMin && source.height() <= vsr::kRestoreMax;
+    if ((out == source && !restore) || !interp::prepareRuntime()) // the .vpy runs on the same Python as RIFE's
+        return std::nullopt;
+    return out;
+}
+
 void MpvCore::setEnhanceLevel(enhance::Level level)
 {
     if (level == m_level)
@@ -286,7 +312,9 @@ bool MpvCore::applyEnhance()
     // and on again
     const bool held = m_enhance != enhance::Preset::Off && m_guard && m_guard->tripped();
     bool chain = false;
-    const enhance::Options set = held ? enhance::Options{} : enhance::options(m_enhance, m_level, m_enhanceTarget);
+    const std::optional<QSize> vsrOut = held ? std::nullopt : superResOutput();
+    const enhance::Options set =
+        held || vsrOut ? enhance::Options{} : enhance::options(m_enhance, m_level, m_enhanceTarget);
     for (const auto &[key, value] : set) {
         chain = chain || key == "glsl-shaders";
         want.insert(key, key == "glsl-shaders" ? localShaders(value) : value);
@@ -330,6 +358,20 @@ bool MpvCore::applyEnhance()
             want.insert("vf", vf.isEmpty() ? pick.vf : vf + ',' + pick.vf);
         }
     }
+    // after RIFE, so the in-between frames are made on the small picture; SPAN (高, when it qualifies) goes first
+    m_vsrInfo.clear();
+    if (vsrOut && !m_spanOn) {
+        const QString vsrQuality = vsr::quality(m_enhanceTarget.source, *vsrOut, m_enhanceTarget.sourceFps);
+        const QByteArray vf = want.value("vf");
+        const QByteArray up = vsr::filter(*m_vsrBundle, *vsrOut, vsrQuality);
+        want.insert("vf", vf.isEmpty() ? up : vf + ',' + up);
+        m_vsrInfo = QStringLiteral("RTX VSR %1 · %2×%3 → %4×%5")
+                        .arg(vsr::qualityLabel(vsrQuality))
+                        .arg(m_enhanceTarget.source.width())
+                        .arg(m_enhanceTarget.source.height())
+                        .arg(vsrOut->width())
+                        .arg(vsrOut->height());
+    }
     if (interpolationMultiplier() > 0) {
         if (!m_interpTimer.isActive()) {
             m_governor.restart();
@@ -366,8 +408,9 @@ bool MpvCore::applyEnhance()
                 m_armedPasses = m_chainPasses;
             }
         }
-        // TensorRT coming into the player's process: a crash right after holds the next start on the original
-        if (it.key() == "vf" && it.value().contains(livesr::kLabel) && m_guard) {
+        // TensorRT or NVIDIA's VFX runtime coming into the player's process: a crash right after holds the next
+        // start on the original
+        if (it.key() == "vf" && (it.value().contains(livesr::kLabel) || it.value().contains(vsr::kLabel)) && m_guard) {
             m_guard->arm();
             m_guardSettle.start();
         }
@@ -381,7 +424,7 @@ bool MpvCore::applyEnhance()
         motion = QStringLiteral("×%1 %2").arg(m).arg(interp::modelLabel(model));
     else if (!m_interpNote.isEmpty())
         motion = m_interpNote + QStringLiteral(", 已关");
-    QString info = enhance::describe(m_enhance, m_level, m_enhanceTarget);
+    QString info = m_vsrInfo.isEmpty() ? enhance::describe(m_enhance, m_level, m_enhanceTarget) : m_vsrInfo;
     if (m_spanOn)
         info = QStringLiteral("2xLiveActionV1_SPAN · TensorRT");
     else if (!liveNote.isEmpty() && !info.isEmpty())
@@ -439,6 +482,7 @@ void MpvCore::updateEffects()
     w.interpolationModel = m_interpModel;
     w.enhance = m_enhance != enhance::Preset::Off;
     w.enhanceInfo = m_enhanceInfo;
+    w.enhanceVsr = !m_vsrInfo.isEmpty();
     w.shaderDir = m_chainDir.isEmpty() ? m_enhanceTarget.shaderDir : m_chainDir;
     w.hwdec = m_hwdec;
     w.audioFx = m_audioFx != audiofx::Preset::Off;
@@ -478,7 +522,8 @@ void MpvCore::updateBanner()
     }
     s.interpMultiplier = interpolationMultiplier();
     s.enhanceOn = m_enhanceApplied.value("glsl-shaders") != m_enhanceBase.value("glsl-shaders") ||
-                  m_enhanceApplied.value("deband") != m_enhanceBase.value("deband");
+                  m_enhanceApplied.value("deband") != m_enhanceBase.value("deband") ||
+                  m_enhanceApplied.value("vf").contains(vsr::kLabel);
     s.surroundOn = m_audioFx == audiofx::Preset::Surround && m_afBase && m_afApplied != *m_afBase;
     s.audioChannels = m_audioChannels;
     // vo=libmpv leaves video-target-params unset: it draws into Qt's 8-bit framebuffer with target-trc, which on
