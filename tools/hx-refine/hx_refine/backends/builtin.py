@@ -28,6 +28,9 @@ BUILTIN = [
             "{out}",
         ],
         defaults={"height": "1080"},
+        tier="fast",
+        label="参考 (lanczos)",
+        priority=0,
     ),
     Backend(
         name="id46",
@@ -54,6 +57,8 @@ BUILTIN = [
         # comfyui: the ComfyUI checkout; comfy_python: its venv's python; workflow: API-format graph from s17
         defaults={"api": "http://127.0.0.1:8717", "height": "1080"},
         key_params=("height", "workflow"),
+        tier="still",
+        label="ID4.6 Restore",
     ),
     Backend(
         name="seedvr2",
@@ -88,5 +93,7 @@ BUILTIN = [
         defaults={"height": "1080", "batch_size": "21", "temporal_overlap": "3", "context": "4"},
         key_params=("height", "batch_size", "temporal_overlap"),
         out_ext=".mp4",
+        tier="quality",
+        label="SeedVR2-3B",
     ),
 ]

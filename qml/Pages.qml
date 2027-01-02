@@ -13,7 +13,8 @@ QtObject {
     property Item recent: null
     property Item settings: null
     property Item welcome: null
-    readonly property list<string> keys: ["viewer", "grid", "player", "anime", "recent", "settings", "welcome"]
+    property Item refine: null
+    readonly property list<string> keys: ["viewer", "grid", "player", "anime", "recent", "settings", "welcome", "refine"]
     property var waiting: ({}) // key -> [fn], for pages still on their way
 
     function page(key) { return keys.includes(key) ? reg[key] : null; }

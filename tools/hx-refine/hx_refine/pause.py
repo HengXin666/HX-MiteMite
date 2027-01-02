@@ -1,5 +1,6 @@
 """When to stop: the player is playing, the machine is on battery, or the GPU is hot (GPU backends only)"""
 
+import os
 import shutil
 import subprocess
 import time
@@ -78,12 +79,25 @@ def gpu_hot(smi: str = "nvidia-smi") -> bool:
     return False
 
 
-def reason(uses_gpu: bool) -> str | None:
-    """Why the runner should stop now, or None"""
+IDLE_LOAD = 0.5  # idle: the 1-minute load average per CPU stays under this
+
+
+def machine_busy(load: float | None = None, cpus: int | None = None) -> bool:
+    try:
+        load = os.getloadavg()[0] if load is None else load
+    except OSError:
+        return False
+    return load / max(1, cpus or os.cpu_count() or 1) >= IDLE_LOAD
+
+
+def reason(uses_gpu: bool, schedule: str = "ac") -> str | None:
+    """Why the runner should stop now, or None. schedule: now (runs on battery too), ac, idle (also a quiet machine)"""
     if player_playing():
         return "player-playing"
-    if on_battery():
+    if schedule != "now" and on_battery():
         return "on-battery"
     if uses_gpu and gpu_hot():
         return "gpu-hot"
+    if schedule == "idle" and machine_busy():
+        return "machine-busy"
     return None

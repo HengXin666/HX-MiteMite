@@ -10,6 +10,7 @@
 #include "MiteMiteImageProvider.h"
 #include "MpvItem.h"
 #include "OfflineRefine.h"
+#include "RefineBoard.h"
 #include "SeekPreview.h"
 #include "SkipSegments.h"
 #include "SpeedHold.h"
@@ -53,6 +54,7 @@ void registerQmlTypes()
     qmlRegisterType<Bookmarks>(uri, 1, 0, "Bookmarks");
     qmlRegisterType<SeriesMemory>(uri, 1, 0, "SeriesMemory");
     qmlRegisterType<OfflineRefine>(uri, 1, 0, "OfflineRefine");
+    qmlRegisterType<RefineBoard>(uri, 1, 0, "RefineBoard");
     qmlRegisterSingletonInstance(uri, 1, 0, "MiteMiteImages", sharedPipeline());
     qmlRegisterSingletonInstance(uri, 1, 0, "MiteMiteThumbnails", sharedThumbnailer());
     qmlRegisterSingletonInstance(uri, 1, 0, "SkipStore", sharedSkipStore());

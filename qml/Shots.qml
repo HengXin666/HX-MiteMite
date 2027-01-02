@@ -61,7 +61,9 @@ QtObject {
             { name: "player-menu", wait: 7000 },
             { name: "player-palette", wait: 7000 },
             { name: "palette", wait: 1600 },
-            { name: "settings-keys", wait: 1600 }
+            { name: "settings-keys", wait: 1600 },
+            { name: "refine", wait: 1800 },
+            { name: "refine-missing", wait: 1200 }
         ];
         const out = [];
         ["dark", "light"].forEach((theme, t) => views.forEach((v, i) => {
@@ -127,6 +129,11 @@ QtObject {
             win.showRecent();
             after(900, () => actRecent(s.view));
             break;
+        case "refine":
+        case "refine-missing":
+            win.showRefine();
+            win.pages.withPage("refine", r => seedRefine(r, s.view === "refine"));
+            break;
         case "anime":
             App.animeRoot = data + "/anime";
             win.showAnime();
@@ -183,6 +190,33 @@ QtObject {
         }
     }
     // a few more videos in 最近播放 (the player shots left one), each at its own place
+    // the toolbox over fixed jobs and backends, as hx-refine status / backends --json answer (no process runs)
+    function seedRefine(r, withJobs) {
+        r.demo = withJobs;
+        r.board.program = withJobs ? r.board.program : "";
+        r.jobs.clear();
+        if (!withJobs)
+            return;
+        r.backends = [
+            { name: "nvidia-vsr", label: "RTX VSR", tier: "fast", priority: 90, ready: true, reason: null, supports: ["height", "fps"] },
+            { name: "reference", label: "参考 (lanczos)", tier: "fast", priority: 0, ready: true, reason: null, supports: ["height"] },
+            { name: "seedvr2", label: "SeedVR2-3B", tier: "quality", priority: 50, ready: false, reason: "model seedvr2-3b not installed", supports: ["height"] },
+            { name: "id46", label: "ID4.6 Restore", tier: "still", priority: 50, ready: false, reason: "set comfyui", supports: ["height"] }
+        ];
+        const v = [data + "/anime/日常の記録/日常の記録 第3話.mp4", data + "/mixed/猫咪.mp4", data + "/photos/15-短片.mp4",
+                   data + "/anime/日常の記録/日常の記録 第2話.mp4", "/home/hx/Videos/bilibili/【4K修复】某番 OP 720p.mp4"];
+        const j = (id, src, backend, h, fps, state, done, total, extra) => Object.assign({
+            id: id, source: src, backend: backend, params: fps ? { height: h, fps: fps } : { height: h }, state: state,
+            held: false, progress: state === "done" ? 1 : total ? done / total : 0, segments_done: done,
+            segments_total: total, eta_s: null, message: null, final_path: null }, extra || {});
+        r.merge([
+            j(5, v[4], "seedvr2", "1440", 0, "failed", 3, 40, { message: "seedvr2: model seedvr2-3b not installed; run hx-refine install seedvr2-3b" }),
+            j(4, v[3], "reference", "1080", 0, "queued", 0, 0, { held: true }),
+            j(3, v[2], "nvidia-vsr", "1440", 60, "paused", 7, 18, { message: "player-playing" }),
+            j(2, v[0], "nvidia-vsr", "1440", 60, "running", 23, 48, { eta_s: 372 }),
+            j(1, v[1], "nvidia-vsr", "1080", 0, "done", 12, 12, { final_path: v[1] })
+        ].reverse());
+    }
     function seedRecent() {
         if (!win.player)
             return;
