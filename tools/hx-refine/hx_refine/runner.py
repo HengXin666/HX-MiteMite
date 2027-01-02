@@ -49,6 +49,22 @@ class Paused(Exception):
     reason: str
 
 
+HELD = "held"  # the pause reason of a job the user paused (hx-refine pause)
+
+
+class Stopped(Exception):
+    """The job was cancelled or removed while it ran"""
+
+
+def _gate(q: JobQueue, job_id: int):
+    """Between segments: the user's pause, cancel or remove since the job started"""
+    cur = q.get(job_id)
+    if cur is None or cur.state == "cancelled":
+        raise Stopped()
+    if cur.held:
+        raise Paused(HELD)
+
+
 class Lock:
     """One runner at a time; the OS drops the lock when the process dies"""
 
@@ -118,7 +134,7 @@ def run_job(q: JobQueue, job: Job, check_pause=pause.reason) -> str:
         return str(final)
 
     work = paths.ensure(out_dir / "work")
-    segs, done = [], 0
+    segs, done, took = [], 0, []
     try:
         for i in range(total):
             start = i * seg_n
@@ -130,6 +146,7 @@ def run_job(q: JobQueue, job: Job, check_pause=pause.reason) -> str:
                 log(f"skip segment {i} (sha256 ok)")
                 q.update(job.id, segments_done=done)
                 continue
+            _gate(q, job.id)
             why = check_pause(backend.uses_gpu)
             if why:
                 raise Paused(why)
@@ -149,7 +166,8 @@ def run_job(q: JobQueue, job: Job, check_pause=pause.reason) -> str:
             for f in (s_in, s_out):
                 f.unlink(missing_ok=True)
             done += 1
-            q.update(job.id, segments_done=done)
+            took.append(time.time() - t0)
+            q.update(job.id, segments_done=done, seg_seconds=sum(took) / len(took))
             log(f"segment {i} done: frames {start}-{start + count - 1} in {time.time() - t0:.1f}s")
     finally:
         backend.close(job.params)
@@ -180,18 +198,34 @@ def run(q: JobQueue, once=False, wait=False, ignore_pause=False, idle_poll_s=30,
     if not lock.acquire():
         print("another hx-refine runner is active")
         return 0
-    check = (lambda _gpu: None) if ignore_pause else pause.reason
+    def check_for(job: Job):
+        if ignore_pause:
+            return lambda _gpu: None
+        if job.schedule == "ac":
+            return pause.reason
+        return lambda gpu: pause.reason(gpu, job.schedule)
+
     try:
         q.recover()
         while True:
             job = q.get(job_id) if job_id else q.next_runnable()
             if job is None or job.state not in ("queued", "paused"):
                 return 0
+            check = check_for(job)
             try:
                 run_job(q, job, check)
+            except Stopped:
+                _log_to(job)("stopped: cancelled or removed")
+                if job_id:
+                    return 0
+                continue
             except Paused as p:
                 q.update(job.id, state="paused", message=p.reason)
                 print(f"paused: {p.reason}", flush=True)
+                if p.reason == HELD:
+                    if job_id:
+                        return 0
+                    continue  # the next job that is not held
                 if not wait:
                     return EX_PAUSED
                 gpu = _uses_gpu(job.backend)

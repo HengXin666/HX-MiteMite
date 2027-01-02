@@ -29,6 +29,7 @@ add_library(mitemitecore STATIC
     MpvNode.cpp MpvNode.h
     NaturalSort.cpp NaturalSort.h
     OfflineRefine.cpp OfflineRefine.h
+    RefineBoard.cpp RefineBoard.h
     OpenTrace.cpp OpenTrace.h
     PlaybackBadges.cpp PlaybackBadges.h
     PlaybackError.cpp PlaybackError.h

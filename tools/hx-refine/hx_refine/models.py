@@ -47,7 +47,8 @@ def _url(url: str) -> str:
     return url.replace("https://huggingface.co", mirror.rstrip("/"), 1) if mirror else url
 
 
-def install(name: str, log=print) -> Path:
+def install(name: str, log=print, progress=None) -> Path:
+    """progress(file, done, total) after every MiB, when given"""
     m = manifest().get(name)
     if m is None:
         raise ModelError(f"unknown model {name}; known: {', '.join(manifest())}")
@@ -62,9 +63,13 @@ def install(name: str, log=print) -> Path:
         log(f"{f['path']}: downloading {f['size'] / 2**20:.0f} MiB")
         try:
             with urllib.request.urlopen(_url(f["url"]), timeout=60) as r, part.open("wb") as out:
+                got = 0
                 for b in iter(lambda: r.read(1 << 20), b""):
                     h.update(b)
                     out.write(b)
+                    got += len(b)
+                    if progress:
+                        progress(f["path"], got, f["size"])
         except OSError as e:
             part.unlink(missing_ok=True)
             raise ModelError(f"{f['path']}: download failed: {e}") from e

@@ -38,6 +38,32 @@ class Backend:
     key_params: tuple[str, ...] = ("height",)
     about: str = ""
     out_ext: str = ".mkv"
+    # what the player's toolbox shows: tier picks the preset (fast | quality | still; "" none), the highest priority
+    # ready backend of a tier is its default, supports names the targets it takes (height, fps)
+    tier: str = ""
+    label: str = ""
+    priority: int = 50
+    supports: tuple[str, ...] = ("height",)
+
+    def describe(self) -> dict:
+        """The toolbox's view (hx-refine backends --json): ready is False with the reason when it cannot run now"""
+        try:
+            self.check({})
+            ready, reason = True, None
+        except BackendError as e:
+            ready, reason = False, str(e)
+        return {
+            "name": self.name,
+            "label": self.label or self.name,
+            "about": self.about,
+            "tier": self.tier,
+            "priority": self.priority,
+            "supports": list(self.supports),
+            "uses_gpu": self.uses_gpu,
+            "model": self.model,
+            "ready": ready,
+            "reason": reason,
+        }
 
     def settings(self, params: dict) -> dict:
         s = {
@@ -133,6 +159,10 @@ def registry() -> dict[str, Backend]:
                 tuple(c.get("key_params", ("height",))),
                 c.get("about", "user backend"),
                 c.get("out_ext", ".mkv"),
+                c.get("tier", ""),
+                c.get("label", ""),
+                int(c.get("priority", 50)),
+                tuple(c.get("supports", ("height",))),
             )
     return reg
 

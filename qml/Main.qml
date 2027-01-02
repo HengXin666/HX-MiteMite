@@ -10,7 +10,7 @@ import HxMiteMite.App
 
 AppWindow {
     id: win
-    property string mode: "" // viewer | grid | player | anime | recent | settings | welcome; "" until the start page is picked
+    property string mode: "" // viewer | grid | player | anime | recent | settings | welcome | refine; "" until the start page is picked
     property string backMode: "grid" // where the player returns: grid | anime | recent
     property string settingsReturn: "grid" // the mode the settings page was opened from (player included)
     readonly property bool fullscreen: visibility === Window.FullScreen
@@ -77,6 +77,12 @@ AppWindow {
         mode = "anime";
         focusPage();
     }
+    function showRefine() {
+        stopPlayer();
+        pages.withPage("refine", r => r.refresh());
+        mode = "refine";
+        focusPage();
+    }
     function showRecent() {
         stopPlayer();
         pages.withPage("recent", r => r.refresh());
@@ -116,6 +122,8 @@ AppWindow {
             showAnime();
         else if (settingsReturn === "recent")
             showRecent();
+        else if (settingsReturn === "refine")
+            showRefine();
         else if (settingsReturn === "viewer" && viewerPath)
             showImage(viewerPath);
         else if (dir.folder)
@@ -220,7 +228,7 @@ AppWindow {
     title: mode === "viewer" && viewerPath ? viewerPath.split("/").pop() + " - HX-MiteMite" : "HX-MiteMite"
     titleText: mode === "viewer" ? (viewerPath.split("/").pop() + (pages.viewer && pages.viewer.imageCount ? "   " + pages.viewer.imageIndex + " / " + pages.viewer.imageCount : ""))
              : mode === "grid" ? dir.folder : mode === "anime" ? "番剧" : mode === "recent" ? "最近播放"
-             : mode === "settings" ? "设置" : mode === "welcome" ? "HX-MiteMite" : ""
+             : mode === "settings" ? "设置" : mode === "refine" ? "离线精修" : mode === "welcome" ? "HX-MiteMite" : ""
     showTitleBar: !fullscreen && mode !== "player"
     toastPosition: mode === "player" ? "top" : "bottom"
     titleLeading: [
@@ -233,6 +241,7 @@ AppWindow {
         TitleBarButton { iconName: "layout-dashboard"; visible: dir.folder !== ""; active: win.mode === "grid"; tip: "网格 (Enter)"; onClicked: win.mode === "grid" && win.viewerPath ? win.showImage(win.viewerPath) : win.showGrid() },
         TitleBarButton { iconName: "house"; visible: win.mode !== "settings"; tip: "主页 (Alt+Home)"; onClicked: win.goHome() },
         TitleBarButton { iconName: "clock"; active: win.mode === "recent"; tip: "最近播放"; onClicked: win.showRecent() },
+        TitleBarButton { iconName: "sparkles"; active: win.mode === "refine"; tip: "离线精修"; onClicked: win.showRefine() },
         TitleBarButton {
             iconName: "library"; visible: App.animeEnabled; active: win.mode === "anime"
             tip: App.animeReady ? "番剧" : "番剧 (还没设目录)"; onClicked: win.showAnime()
@@ -301,14 +310,14 @@ AppWindow {
         objectName: "pageHost" // --bench-pages reads settled
         anchors.fill: parent
         current: win.mode
-        order: ["welcome", "grid", "viewer", "player", "recent", "anime", "settings"]
+        order: ["welcome", "grid", "viewer", "player", "recent", "anime", "refine", "settings"]
         cacheSize: order.length // every page once made stays: the player keeps its video under 设置, 设置 its sections
         // the start page is made in the call that picks it, as before (a video's first frame does not wait on
         // incubation); every later page off the click. Shots: always at once
         asynchronous: !App.shooting && started
         property bool started: false
         pages: ({ viewer: viewerPage, grid: gridPage, player: playerPage, anime: animePage, recent: recentPage,
-                  settings: settingsPage, welcome: welcomePage })
+                  settings: settingsPage, welcome: welcomePage, refine: refinePage })
         onSwitched: key => {
             started = true;
             if (currentItem)
@@ -371,6 +380,17 @@ AppWindow {
         }
     }
     Component {
+        id: refinePage
+        RefinePane {
+            id: refine
+            active: win.mode === "refine"
+            host: win
+            onPlayRequested: p => win.playVideo(p, "recent")
+            Component.onCompleted: win.pages.register("refine", refine)
+            Component.onDestruction: win.pages.unregister("refine", refine)
+        }
+    }
+    Component {
         id: settingsPage
         SettingsPane {
             id: settings
@@ -430,7 +450,7 @@ AppWindow {
     DropOpen {
         id: dropOpen
         anchors.fill: parent
-        enabled: !classify.opened && win.mode !== "settings"
+        enabled: !classify.opened && win.mode !== "settings" && win.mode !== "refine" // the toolbox takes its own drops
         // in the player a subtitle or audio file joins the tracks (PlayerPane.loadExternalTrack); what it does not take opens
         onPathsDropped: paths => {
             const player = win.mode === "player" ? win.player : null;
@@ -467,7 +487,7 @@ AppWindow {
     }
     onCommandPaletteRequested: if (!classify.opened && !actionPalette.opened) actionPalette.show()
     component WinAction: AppAction { group: "窗口" }
-    readonly property list<string> pageScopes: ["grid", "viewer", "anime", "recent", "settings"]
+    readonly property list<string> pageScopes: ["grid", "viewer", "anime", "recent", "refine", "settings"]
     WinAction {
         actionId: "window.palette"; title: "命令面板"; iconName: "search"; defaultKeys: ["Ctrl+Shift+P"] // Ctrl+K: AppWindow's
         enabled: !classify.opened && !actionPalette.opened; onActivated: actionPalette.show()
@@ -508,6 +528,10 @@ AppWindow {
     WinAction {
         actionId: "window.recent"; title: "最近播放"; iconName: "clock"
         enabled: !classify.opened; onActivated: win.showRecent()
+    }
+    WinAction {
+        actionId: "window.refine"; title: "离线精修工具箱"; iconName: "sparkles"
+        enabled: !classify.opened; onActivated: win.showRefine()
     }
     WinAction {
         actionId: "window.anime"; title: "番剧"; iconName: "library"
