@@ -38,6 +38,12 @@ class Backend:
     key_params: tuple[str, ...] = ("height",)
     about: str = ""
     out_ext: str = ".mkv"
+    # what the toolbox page shows: video (a job) or still (one paused frame), output heights, frames per second
+    kind: str = "video"
+    targets: tuple[str, ...] = ()
+    est_fps: str = ""
+    # the runtime env (hx_refine.envs) that hx-refine install <name> sets up, when the backend has one
+    env: str | None = None
 
     def settings(self, params: dict) -> dict:
         s = {
@@ -66,7 +72,33 @@ class Backend:
             raise BackendUnavailable(
                 f"{self.name}: model {self.model} not installed; run hx-refine install {self.model}"
             )
-        self._fill(self.argv, {**self.settings(params), "in": "x", "out": "x"})
+        s = self.settings(params)
+        self._fill(self.argv, {**s, "in": "x", "out": "x"})
+        for k, v in s.items():
+            if k.endswith("_python") and isinstance(v, str) and "/" in v and not Path(v).is_file():
+                hint = (
+                    f"run hx-refine install {self.name} (env {self.env})" if self.env else f"set {k} in {config_path()}"
+                )
+                raise BackendUnavailable(f"{self.name}: {v} not found; {hint}")
+
+    def describe(self) -> dict:
+        """One row of hx-refine backends --json"""
+        try:
+            self.check({})
+            installed, message = True, ""
+        except BackendError as e:
+            installed, message = False, str(e)
+        return {
+            "name": self.name,
+            "kind": self.kind,
+            "about": self.about,
+            "targets": list(self.targets),
+            "est_fps": self.est_fps,
+            "gpu": self.uses_gpu,
+            "installed": installed,
+            "message": message,
+            "install": self.env or self.model,
+        }
 
     def identity(self, params: dict) -> str:
         """The model part of the cache key"""

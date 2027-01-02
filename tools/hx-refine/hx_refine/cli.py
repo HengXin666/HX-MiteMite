@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import backends, media, models, paths, runner
+from . import backends, envs, media, models, paths, runner
 from .jobqueue import JobQueue
 
 
@@ -65,6 +65,9 @@ def cmd_cancel(a, q):
 
 
 def cmd_backends(a, q):
+    if a.json:
+        print(runner.dumps([b.describe() for b in backends.registry().values()]))
+        return
     for name, b in backends.registry().items():
         try:
             b.check({})
@@ -81,6 +84,17 @@ def cmd_models(a, q):
 
 
 def cmd_install(a, q):
+    """A backend name installs its env (and model); a model name installs just that model"""
+    b = backends.registry().get(a.model)
+    if b is not None:
+        try:
+            if b.env:
+                print(f"env in {envs.install(b.env)}")
+            if b.model:
+                print(f"model in {models.install(b.model)}")
+        except (envs.EnvError, models.ModelError) as e:
+            raise SystemExit(str(e)) from e
+        return
     try:
         d = models.install(a.model)
     except models.ModelError as e:
@@ -110,9 +124,11 @@ def main(argv=None) -> int:
     c = sub.add_parser("cancel")
     c.add_argument("id", type=int)
     c.set_defaults(fn=cmd_cancel)
-    sub.add_parser("backends").set_defaults(fn=cmd_backends)
+    bk = sub.add_parser("backends", help="what can run here; --json for the toolbox page")
+    bk.add_argument("--json", action="store_true")
+    bk.set_defaults(fn=cmd_backends)
     sub.add_parser("models").set_defaults(fn=cmd_models)
-    i = sub.add_parser("install", help="download a model and check its sha256")
+    i = sub.add_parser("install", help="set up a backend (its env and model) or download one model, sha256 checked")
     i.add_argument("model")
     i.set_defaults(fn=cmd_install)
     a = ap.parse_args(argv)

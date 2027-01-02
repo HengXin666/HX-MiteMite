@@ -7,7 +7,7 @@ tools/hx-refine/install.sh                       # 装进 $XDG_DATA_HOME/hx-refi
 hx-refine enqueue video.mp4 [--backend reference] [--param height=1080] [--json]
 hx-refine run [--wait] [--once] [--ignore-pause] # 干活; 暂停时退出码 75 (--wait 则等条件解除)
 hx-refine status [video.mp4] [--json]            # 播放器轮询这个
-hx-refine backends | models | install <model> | cancel <id>
+hx-refine backends [--json] | models | install <backend|model> | cancel <id>
 ```
 
 ## 流水线
@@ -26,12 +26,16 @@ hx-refine backends | models | install <model> | cancel <id>
 | 后端 | 状态 | 需要 |
 |---|---|---|
 | `reference` | 可用, CPU | ffmpeg (lanczos 缩放到 `height`) |
+| `vsr` | 可用, NVIDIA RTX | `install vsr` (GPU venv: torch, nvidia-vfx 0.2.1.0, TensorRT); params `height` (1080/1440), `quality` (low..ultra, highbitrate-*, streaming-medium/ultra), `clean` (none, denoise-*, deblur-*: 先做一遍 1x) |
+| `span` | 可用, NVIDIA + TensorRT | `install span` 同一 GPU venv; settings `span_onnx` (2xLiveActionV1_SPAN fp16 ONNX), 引擎按输入尺寸首次生成进 `$XDG_CACHE_HOME/hx-refine/trt` |
 | `id46` | 已接线, 待 s17 实测定工作流 | `install id46-restore-lora`; settings: `comfyui`, `comfy_python`, `workflow` (API 格式图, LoadImage 的输入写 `{{input_image}}`) |
 | `seedvr2` | 已接线, 待 s17 实测定参数 | `install seedvr2-3b`; settings: `seedvr2_python`, `inference_cli` (numz 仓库) |
 
 ```json
 {"seedvr2": {"settings": {"seedvr2_python": "/path/venv/bin/python", "inference_cli": "/path/inference_cli.py"}}}
 ```
+
+`vsr` / `span` 是流式 worker (`backends/gpustream.py`): ffmpeg 解码 rgb24 走管道进 GPU, 模型, GPU 上转 10 bit BT.709 YUV, 管道给 NVENC 无损中间段, runner 再按 `encoder` 编码; 不落 PNG. `backends --json` 每行: name, kind (video / still), targets, est_fps, gpu, installed, message, install.
 
 模型清单 `models.json` 只有 URL + 大小 + sha256; `install` 下载后校验, 不符就删掉报错; 设 `HF_ENDPOINT` 走镜像.
 
